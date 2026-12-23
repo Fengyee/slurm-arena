@@ -1,0 +1,16 @@
+name: Unrated GPU
+description: Your page lists a GPU model it does not know
+labels: ["good first issue"]
+body:
+  - type: input
+    id: name
+    attributes:
+      label: Name as Slurm prints it
+      placeholder: "nvidia_rtx_9999"
+    validations:
+      required: true
+  - type: input
+    id: spec
+    attributes:
+      label: Dense FP16 TFLOPS, memory bandwidth in GB/s, and a link to the data sheet
+      description: "NVIDIA often quotes twice the dense figure, marked \"with sparsity\"."

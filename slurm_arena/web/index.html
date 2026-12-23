@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#07060f">
+<title>Slurm Arena</title>
+<link rel="stylesheet" href="style.css">
+<script src="i18n.js"></script>
+<script src="app.js" defer></script>
+<script src="arena.js" defer></script>
+</head>
+<body>
+<main>
+  <header><h1 id="title">Slurm Arena</h1><span id="fresh" class="fresh"></span></header>
+  <nav class="tabs"><a href="#jobs" data-t="jobs_tab"></a><a href="#arena" data-t="arena_tab" id="arena-link" hidden></a></nav>
+  <div id="tab-jobs">
+    <div id="banner"></div>
+    <div class="tiles" id="tiles"></div>
+    <section><h2 data-t="my_jobs"></h2><div id="jobs"></div></section>
+    <section><h2><span data-t="failed_h2"></span> <span class="count" id="fail-count"></span></h2><div id="fails"></div></section>
+    <div id="pools"></div>
+  </div>
+  <div id="arena" hidden>
+    <div class="seg" id="ar-days" role="group"></div>
+    <div class="seg" id="ar-boards" role="group"></div>
+    <div class="sign" id="ar-sign">
+      <svg class="shaft" viewBox="0 0 400 160" preserveAspectRatio="none" fill="none" stroke="currentColor" aria-hidden="true">
+        <rect x="4" y="-60" width="392" height="280" rx="30" opacity=".10"/><rect x="44" y="-32" width="312" height="224" rx="26" opacity=".16"/>
+        <rect x="80" y="-6" width="240" height="172" rx="22" opacity=".24"/><rect x="112" y="16" width="176" height="128" rx="18" opacity=".34"/>
+        <rect x="140" y="36" width="120" height="88" rx="14" opacity=".46"/><path d="M4-60 140 36M396-60 260 36M4 220l136-96M396 220 260 124" opacity=".16"/>
+      </svg>
+      <h2 id="ar-title"></h2><p id="ar-sub"></p><p class="sum" id="ar-sum"></p><p id="ar-when"></p>
+    </div>
+    <div class="tools"><span class="legend" id="ar-legend"></span><label id="ar-mask-label"><input type="checkbox" id="ar-mask"><span data-t="mask"></span></label></div>
+    <div id="ar-body"></div>
+    <button class="mine" id="ar-mine" hidden></button>
+    <div class="notes" id="ar-notes"></div>
+    <dialog id="ar-sheet" aria-labelledby="ar-sheet-name"></dialog>
+  </div>
+  <footer><span id="observed"></span><span><button id="lang"></button> · <button id="theme" data-t="theme"></button> · <a href="logout" data-t="lock" id="lock"></a><a href="https://github.com/Fengyee/slurm-arena" id="source" hidden>GitHub</a></span></footer>
+</main>
+<div id="tip" role="tooltip"></div>
+</body>
+</html>

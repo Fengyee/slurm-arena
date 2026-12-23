@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "slurm-arena"
+description = "A private, phone-friendly dashboard for your Slurm jobs, free GPUs, and a neon GPU leaderboard"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+dynamic = ["version"]
+keywords = ["slurm", "hpc", "gpu", "dashboard", "leaderboard", "cluster"]
+
+[project.urls]
+Repository = "https://github.com/Fengyee/slurm-arena"
+Demo = "https://fengyee.github.io/slurm-arena/"
+
+[project.scripts]
+slurm-arena = "slurm_arena.__main__:main"
+
+[tool.setuptools]
+packages = ["slurm_arena"]
+
+[tool.setuptools.dynamic]
+version = { attr = "slurm_arena.__version__" }
+
+[tool.setuptools.package-data]
+slurm_arena = ["web/*", "worker/*"]

@@ -1,0 +1,20 @@
+name: Bug
+description: Something is wrong or does not work on your cluster
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This is public.** Please replace usernames, host names, partition names and job names before you paste anything, and never post your unlock link.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Output of `sinfo --version`, `python3 --version` and `./slurm-arena --version`
+    validations:
+      required: true
