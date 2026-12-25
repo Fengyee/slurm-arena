@@ -9,7 +9,6 @@
 <link rel="stylesheet" href="style.css">
 <script src="i18n.js"></script>
 <script src="app.js" defer></script>
-<script src="arena.js" defer></script>
 </head>
 <body>
 <main>
@@ -17,7 +16,7 @@
   <nav class="tabs"><a href="#jobs" data-t="jobs_tab"></a><a href="#arena" data-t="arena_tab" id="arena-link" hidden></a></nav>
   <div id="tab-jobs">
     <div id="banner"></div>
-    <div class="tiles" id="tiles"></div>
+    <div id="now"></div>
     <section><h2 data-t="my_jobs"></h2><div id="jobs"></div></section>
     <section><h2><span data-t="failed_h2"></span> <span class="count" id="fail-count"></span></h2><div id="fails"></div></section>
     <div id="pools"></div>
@@ -39,8 +38,9 @@
     <div class="notes" id="ar-notes"></div>
     <dialog id="ar-sheet" aria-labelledby="ar-sheet-name"></dialog>
   </div>
-  <footer><span id="observed"></span><span><button id="lang"></button> · <button id="theme" data-t="theme"></button> · <a href="logout" data-t="lock" id="lock"></a><a href="https://github.com/Fengyee/slurm-arena" id="source" hidden>GitHub</a></span></footer>
+  <footer><span><span id="observed"></span> <span id="storage"></span></span><span><button id="lang"></button> · <button id="theme" data-t="theme"></button> · <a href="logout" data-t="lock" id="lock"></a><a href="https://github.com/Fengyee/slurm-arena" id="source" hidden>GitHub</a></span></footer>
 </main>
 <div id="tip" role="tooltip"></div>
+<script type="application/json" id="first"></script>
 </body>
 </html>

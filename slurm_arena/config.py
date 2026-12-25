@@ -15,6 +15,8 @@ import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import gpus
+
 TEMPLATE = """\
 # slurm-arena settings. This file stays on the cluster.
 
@@ -26,6 +28,21 @@ partitions = {partitions}
 preemptible = scavenge|preempt|spot|besteffort
 # auto, en or zh
 language = auto
+
+[jobs]
+# Work out your place in line while one of your jobs waits. This reads everyone's
+# queue (partition, priority, GPUs, times; never who or what) and shows only totals.
+queue_position = yes
+
+[gpus]
+# On preemptible partitions, fold away cards slower or faster than these.
+# Leave empty to show them all; the page can also unfold them.
+hide_below = titan_xp
+hide_above = a100
+
+[storage]
+# The most the database may use. Over it, the oldest leaderboard history goes.
+max_mb = 100
 
 [privacy]
 # What the page may show about YOUR jobs. With the cloud dashboard, whatever is
@@ -85,6 +102,10 @@ class Config:
     history_days: int = 365
     workers: int = 1
     weights: dict[str, float] = field(default_factory=dict)
+    queue_position: bool = True
+    hide_below: str = "titan_xp"
+    hide_above: str = "a100"
+    max_mb: int = 100
 
     @property
     def ini(self) -> Path:
@@ -137,6 +158,11 @@ def load() -> Config:
     names = ini.get("leaderboard", "names", fallback="alias").strip().lower()
     if names not in ("alias", "real"):
         raise ValueError(f"config.ini: [leaderboard] names must be alias or real, not {names!r}")
+    weights = {k: float(v) for k, v in ini.items("weights")} if ini.has_section("weights") else {}
+    hide = {key: ini.get("gpus", key, fallback=getattr(base, key)).strip() for key in ("hide_below", "hide_above")}
+    for key, model in hide.items():
+        if model and not gpus.known(model, weights):
+            raise ValueError(f"config.ini: [gpus] {key} must be a GPU model such as titan_xp, not {model!r}")
     return Config(
         config_dir, state_dir, base.user,
         title=site("title", base.title),
@@ -150,5 +176,7 @@ def load() -> Config:
         me=ini.get("leaderboard", "me", fallback=base.me).strip() or base.me,
         history_days=max(1, min(365, ini.getint("leaderboard", "history_days", fallback=365))),
         workers=max(1, min(4, ini.getint("leaderboard", "workers", fallback=1))),
-        weights={k: float(v) for k, v in ini.items("weights")} if ini.has_section("weights") else {},
+        weights=weights, **hide,
+        queue_position=ini.getboolean("jobs", "queue_position", fallback=base.queue_position),
+        max_mb=max(5, ini.getint("storage", "max_mb", fallback=base.max_mb)),
     )

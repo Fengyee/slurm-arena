@@ -17,24 +17,27 @@ node03  drain*  gpu:v100:8          gpu:v100:0(IDX:N/A)
 node04  idle    gpu:2(S:0-1)        gpu:0
 node05  mix-    (null)              (null)
 """
-QUEUE = ["11|gpu|gres/gpu:a100:2|RUNNING|1-02:03:04|node01|2026-12-01T09:00:00|2-00:00:00|train|with|pipes",
-         "12_[1-9]|gpu|N/A|PENDING|0:00|(Priority)|2026-12-01T09:00:00|UNLIMITED|sweep"]
+QUEUE = ["11|gpu|gres/gpu:a100:2|RUNNING|1-02:03:04|node01|2026-12-01T09:00:00|2-00:00:00|2|2026-12-01T10:00:00|900|N/A|train|with|pipes",
+         "12_[1-9%2]|gpu|N/A|PENDING|0:00|(Priority)|2026-12-01T09:00:00|UNLIMITED|1|N/A|800|1-9%2|sweep"]
 
 
 class ParserTest(unittest.TestCase):
     def test_nodes_count_once_and_only_reachable_gpus_are_free(self):
         self.assertEqual(slurm.parse_nodes(SINFO.splitlines()), {
-            "a100": {"total": 8, "free": 1}, "v100": {"total": 8, "free": 0}, "gpu": {"total": 2, "free": 2}})
+            "a100": {"total": 8, "free": 1, "block": 1, "hosts": {"node01", "node02"}},
+            "v100": {"total": 8, "free": 0, "block": 0, "hosts": set()},
+            "gpu": {"total": 2, "free": 2, "block": 2, "hosts": {"node04"}}})
 
     def test_queue(self):
         run, wait = slurm.parse_queue(QUEUE)
-        self.assertEqual((run["name"], run["elapsed"], run["limit"], run["node"], run["gpus"]),
-                         ("train|with|pipes", 93_784, 172_800, "node01", "a100:2"))
-        self.assertEqual((wait["reason"], wait["limit"], wait["node"], wait["gpus"]), ("Priority", None, "", ""))
+        self.assertEqual((run["name"], run["elapsed"], run["limit"], run["node"], run["need"], run["nodes"]),
+                         ("train|with|pipes", 93_784, 172_800, "node01", {"a100": 2}, 2))
+        self.assertEqual((wait["reason"], wait["limit"], wait["node"], wait["need"], wait["start"], wait["priority"], wait["tasks"]),
+                         ("Priority", None, "", {}, None, 800, 9))
 
     def test_a_reason_never_carries_node_names(self):
         def job(state, where):
-            return slurm.parse_queue([f"1|gpu|gpu:1|{state}|1:00|{where}|2026-12-01T09:00:00|1:00:00|x"])[0]
+            return slurm.parse_queue([f"1|gpu|gpu:1|{state}|1:00|{where}|2026-12-01T09:00:00|1:00:00|1|N/A|1|N/A|x"])[0]
         for where in ("(ReqNodeNotAvail, UnavailableNodes:node[01-05])", "(ReqNodeNotAvail(Unavailable:node01))"):
             self.assertEqual(job("PENDING", where)["reason"], "ReqNodeNotAvail")
         for state in ("COMPLETING", "SUSPENDED"):
@@ -93,19 +96,21 @@ class StatusTest(unittest.TestCase):
                   {"id": "8", "state": "COMPLETED", "ended": ended, "exit": "0:0", "name": "x"},
                   {"id": "7", "state": "CANCELLED", "ended": ended, "exit": "0:0", "name": "x"}]
         with mock.patch.object(slurm, "queue", return_value=slurm.parse_queue(QUEUE)), \
+                mock.patch.object(slurm, "line", side_effect=OSError("no")), mock.patch.object(slurm, "accounting", return_value=[]), \
                 mock.patch.object(slurm, "finished", return_value=failed, side_effect=finished), \
                 mock.patch.object(slurm, "nodes", return_value=slurm.parse_nodes(SINFO.splitlines())):
             return status.document(cfg, conn)
 
     def test_counts_and_trend(self):
         doc = self.document()
-        self.assertEqual(doc["counts"], {"running": 1, "pending": 1, "failed": 1, "completed": 1})
+        self.assertEqual(doc["counts"], {"running": 1, "pending": 9, "failed": 1, "completed": 1})
+        self.assertEqual([j["gpus"] for j in doc["active"]], ["a100:4", ""])  # on two nodes
         self.assertEqual(doc["trend"]["free"]["gpu/a100"], [1])
         self.assertEqual([g["model"] for g in doc["pools"][0]["gpus"]], ["a100", "v100", "gpu"])
 
     def test_without_accounting_the_queue_still_shows(self):
         doc = self.document(finished=OSError("no slurmdbd"))
-        self.assertEqual(doc["counts"], {"running": 1, "pending": 1, "failed": None, "completed": None})
+        self.assertEqual(doc["counts"], {"running": 1, "pending": 9, "failed": None, "completed": None})
 
     def test_node_names_stay_home_by_default_and_job_names_can(self):
         self.assertNotIn("node01", str(self.document()))

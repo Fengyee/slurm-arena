@@ -14,13 +14,14 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-0ea5c6" alt="MIT license"></a>
 </p>
 
-Did my job crash? Is an A100 free? And who on earth is using all the GPUs?
+When does my job start? Is an A100 free? And who on earth is using all the GPUs?
 Slurm Arena answers all three on your phone.
 
 <img src="docs/demo.gif" alt="The three leaderboards, a player's details and the jobs page" width="300" align="right">
 
-- **Your jobs:** what is running, waiting and why, and what failed overnight.
-- **Free GPUs:** by model and partition, with the last 24 hours.
+- **Your jobs:** when each one should start or end, on one time axis, and why:
+  Slurm's plan, your place in line, how long similar jobs waited.
+- **Free GPUs:** by model and partition, the most on one node, and the usual wait.
 - **The Arena:** three boards over five time spans, from 3 days to a year, with
   GPU rarity tiers, titles like *Scavenger* and *Marathoner*, a heatmap for each
   player, and how far you are behind the next one.
@@ -73,7 +74,8 @@ of this and reads no one's jobs.
 |---|---|
 | Anything | a login node with Python 3.9 or newer, `squeue` and `sinfo` |
 | Free GPUs | GPUs set up as `gres/gpu`, the usual way |
-| Recent failures | job accounting: `sacct` with slurmdbd |
+| Recent failures, usual waits | job accounting: `sacct` with slurmdbd |
+| Your place in line | other people's jobs not hidden by `PrivateData` |
 | The leaderboard | also `gres/gpu` in `AccountingStorageTRES`, and other people's jobs not hidden by `PrivateData` |
 | Background collection | `crontab` on the login node; otherwise data is collected while `serve` runs |
 | The Cloudflare page | Node.js 20 and a free Cloudflare account |
@@ -94,6 +96,37 @@ my-new-gpu = 1.5
 
 If your accounting records only how many GPUs a job had, the model is taken from
 the job's first node.
+
+### When will my job start?
+
+Tap a waiting job to see what its estimate rests on. The first of these that is
+available sets the time on the page:
+
+1. **Slurm's own plan**, the expected start in `squeue`. It assumes that every job
+   runs to its time limit, and Slurm plans only the first jobs in line.
+2. **Your own limit**: if a per-user quota holds the job back, when enough of your
+   running jobs have ended, by their time limits.
+3. **Similar jobs** of the last 14 days: same partition, GPU model and size, and
+   only those that had waited at least as long as yours has. With the leaderboard on,
+   everyone's jobs count (as totals, without names); otherwise only your own do.
+4. **Time limits**: when enough GPUs come free for you and those ahead of you, if
+   every running job uses its whole limit.
+
+The band on the time axis reaches to where 9 in 10 similar jobs had started. These are
+estimates, not promises: someone with a higher priority can always submit. A job that cannot start as submitted, or that is on
+hold, says so instead of showing a time.
+
+### Fewer cards on the list
+
+On preemptible partitions, cards slower than a Titan XP or faster than an A100 are
+folded away, unless a job of yours uses them. One tap shows them. To change the
+range, or leave a side open:
+
+```ini
+[gpus]
+hide_below = titan_xp
+hide_above =
+```
 
 ### The leaderboard
 
@@ -142,8 +175,9 @@ database for 7 days (30 on a paid plan), which only your account can use.
 | Your job ids, partitions, states, GPU counts | shown | uploaded |
 | Your job names | shown unless `job_names = no` | uploaded unless `job_names = no` |
 | Node names | hidden unless `node_names = yes` | not uploaded unless `node_names = yes` |
+| Your place in line: how many jobs and GPUs are ahead | shown unless `queue_position = no` | uploaded unless `queue_position = no` |
 | Other people's usernames | **replaced by random aliases** | **replaced on the cluster, before upload** |
-| Other people's nodes | read, never stored | never uploaded |
+| Other people's nodes, priorities and time limits | read, never stored | never uploaded |
 | Other people's job names, real names, accounts | never read | never read |
 
 - **See for yourself:** `./slurm-arena show status` and `show leaderboard` print
@@ -186,6 +220,8 @@ daemon on the compute nodes and no access to other people's files.
 | `squeue -u you` | your running and waiting jobs | every 2 minutes |
 | `sacct -u you` | your jobs that ended in the last 24 hours | every 2 minutes |
 | `sinfo` | GPUs per node, and how many are in use | every 2 minutes |
+| `squeue`, all users | partition, priority, reason, GPUs, end time and nodes; no names or job ids | every 2 minutes, only while a job of yours waits |
+| `sacct -u you` | your GPU jobs of the last 14 days, for the usual waits | every 6 hours, only with the leaderboard off |
 | `sacct -a` | everyone's GPU jobs: user, partition, state, times, GPUs, nodes | twice a day, only with the leaderboard on |
 
 **Free GPUs** are the idle GPUs on nodes that still have free CPUs. GPUs on
@@ -202,8 +238,22 @@ the queue shows up only once it starts. Older half-days never change and are not
 read again. The first run works backwards from today, a week at a time, and picks
 up where it stopped if interrupted. A failed update is retried after 30 minutes.
 
-**Showing.** The page checks for new data every minute while it is open, and says so
-when the data is more than 5 minutes old.
+**Storing.** Everything on disk has an age limit, and the database a size limit
+(`max_mb`, 100 by default); over it, the oldest leaderboard history goes first.
+`./slurm-arena storage` lists what is kept, and `storage --tidy` cleans up at once. It
+otherwise happens daily. The cloud keeps only the latest two documents.
+
+| Kept | For |
+|---|---|
+| leaderboard totals | 370 days |
+| waits, as counts per half-day, partition, model and size | 14 days |
+| free GPUs, every 5 minutes | 24 hours |
+| your jobs' places in line | 1 hour |
+
+**Showing.** The page arrives with its data inside, about 25 KB in all, and the
+leaderboard's code and data load afterwards. It asks for changes every minute while it
+is open, gets an empty answer when there are none, and says so when the data is more
+than 5 minutes old. Your data is never stored in the browser.
 
 ## GPU speeds
 

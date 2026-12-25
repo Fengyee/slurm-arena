@@ -73,3 +73,16 @@ def known(model: str, overrides: dict[str, float]) -> bool:
 
 def sort_key(model: str, overrides: dict[str, float]) -> tuple:
     return (not known(model, overrides), -weight(model, overrides), model)
+
+
+def beyond(model: str, below: str, above: str, overrides: dict[str, float]) -> bool:
+    """Is this card slower than `below` or faster than `above`? Either may be
+    empty. Unknown cards are never beyond, and any A100 is still an A100."""
+    if not known(model, overrides):
+        return False
+    speed = weight(model, overrides)
+    # a100_80gb and A100-SXM4 are an a100; an a100 is not an a10.
+    spelled = "[^a-z0-9]*".join(re.sub(r"[^a-z0-9]", "", above.lower()))
+    variant = re.search(spelled + r"(?!\d)", model.lower())
+    return bool(below and speed < weight(below, overrides)
+                or above and speed > weight(above, overrides) and not variant)

@@ -34,11 +34,38 @@ function reply(body, status = 200, extra = {}) {
 }
 const json = (text, status = 200) => reply(text, status, { 'Content-Type': 'application/json' })
 const KINDS = ['status', 'leaderboard']
+const SLOT = '<script type="application/json" id="first"></script>'
+
+// Cloudflare marks a tag as weak (W/) when it compresses the reply.
+const known = (request, etag) => !!etag && (request.headers.get('If-None-Match') || '').includes(etag.replace(/^W\//, ''))
 
 async function asset(env, path, status = 200) {
-  const file = await env.ASSETS.fetch(new URL(path, 'https://assets.local'))
+  const file = await env.ASSETS.fetch('https://assets.local' + path)
   if (!file.ok) return reply('not found', 404)
   return reply(file.body, status, { 'Content-Type': file.headers.get('Content-Type') })
+}
+
+// The page's own files hold no data. A browser may keep them, but asks each time.
+async function part(request, env, path) {
+  const file = await env.ASSETS.fetch('https://assets.local' + path)
+  if (!file.ok) return reply('not found', 404)
+  const etag = file.headers.get('ETag')
+  const extra = { 'Cache-Control': 'private, no-cache', ...(etag && { ETag: etag }) }
+  if (known(request, etag)) return reply(null, 304, extra)
+  return reply(file.body, 200, { ...extra, 'Content-Type': file.headers.get('Content-Type') })
+}
+
+// The page with its first /api/status answer inside, which saves a round trip.
+// "<" is escaped, so that no job name can end the script element. If the
+// database fails, the page comes without it, says so and tries again.
+async function page(env) {
+  const [file, text] = await Promise.all([
+    env.ASSETS.fetch('https://assets.local/'),
+    stored(env, 'status').then(unzip).then(status, () => ''),
+  ])
+  const answer = text.replaceAll('<', '\\u003c')
+  const html = (await file.text()).replace(SLOT, () => SLOT.replace('></', () => `>${answer}</`))
+  return reply(html, 200, { 'Content-Type': 'text/html; charset=utf-8' })
 }
 
 async function unlock(key, env) {
@@ -73,11 +100,21 @@ async function data(request, env, kind) {
   return json('{"ok":true}')
 }
 
-async function read(env, kind) {
-  const text = await env.DB.prepare('SELECT body FROM documents WHERE kind = ?').bind(kind).first('body')
+const stored = (env, kind) => env.DB.prepare('SELECT body FROM documents WHERE kind = ?').bind(kind).first('body')
+
+async function unzip(text) {
   if (text === null) return 'null'
   const zipped = new Response(Uint8Array.from(atob(text), c => c.charCodeAt(0))).body
   return new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).text()
+}
+const status = doc => `{"now":${Date.now()},"doc":${doc}}`
+
+async function answer(request, env, kind) {
+  const text = await stored(env, kind)
+  const etag = `"${(await digest(text ?? '')).slice(0, 20)}"`
+  if (known(request, etag)) return reply(null, 304, { ETag: etag })
+  const doc = await unzip(text)
+  return reply(kind === 'status' ? status(doc) : doc, 200, { 'Content-Type': 'application/json', ETag: etag })
 }
 
 export default {
@@ -92,9 +129,12 @@ export default {
     if (path === '/' && url.searchParams.has('key')) return unlock(url.searchParams.get('key'), env)
     if (path === '/logout') return reply(null, 303, { Location: '/', 'Set-Cookie': `${COOKIE}=; Path=/; Max-Age=0; Secure` })
 
-    if (!(await mayView(request, env))) return path === '/' ? asset(env, '/login', 401) : reply('unauthorized', 401)
-    if (path === '/api/status') return json(`{"now":${Date.now()},"doc":${await read(env, 'status')}}`)
-    if (path === '/api/leaderboard') return json(await read(env, 'leaderboard'))
-    return asset(env, path)
+    if (!(await mayView(request, env))) {
+      return ['/', '/index.html'].includes(path) ? asset(env, '/login', 401) : reply('unauthorized', 401)
+    }
+    if (path === '/api/status') return answer(request, env, 'status')
+    if (path === '/api/leaderboard') return answer(request, env, 'leaderboard')
+    if (path === '/' || path === '/index.html') return page(env)
+    return part(request, env, path)
   },
 }

@@ -28,6 +28,8 @@ GPU leaderboard. `README.md` explains how it collects and updates data; read its
 | `slurm_arena/__main__.py` | commands; `collect` is one round, `sync` uploads what changed |
 | `slurm_arena/slurm.py` | every Slurm command and its parser |
 | `slurm_arena/status.py` | the Jobs page's document |
+| `slurm_arena/forecast.py` | when a waiting job starts: reasons, place in line, past waits |
+| `slurm_arena/storage.py` | what is kept on disk, for how long, and the size limit |
 | `slurm_arena/board.py` | half-day totals, aliases, ranks, titles, the leaderboard's document |
 | `slurm_arena/gpus.py` | GPU name patterns, speeds and rarity tiers |
 | `slurm_arena/check.py` | what works on this cluster |
@@ -35,8 +37,10 @@ GPU leaderboard. `README.md` explains how it collects and updates data; read its
 | `slurm_arena/worker/worker.js` | the same page and documents on Cloudflare |
 | `slurm_arena/web/` | the page: plain JavaScript, no build; all text is in `i18n.js` |
 
-A change to access control or response headers belongs in both `server.py` and
-`worker.js`.
+A change to access control, response headers, caching or the data inside
+`index.html` belongs in both `server.py` and `worker.js`. A new table needs an age
+limit in `storage.py`. What Slurm says about other people's jobs leaves
+`forecast.py` only as totals.
 
 ## Commands
 

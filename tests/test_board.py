@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from slurm_arena import board as lb
-from slurm_arena import gpus
+from slurm_arena import gpus, storage
 from slurm_arena.config import Config
 
 
@@ -142,10 +142,10 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(lb.chunks([1, 2, 3, 7, 8], size=2), [[1, 2], [3], [7, 8]])
 
     def test_prune_drops_old_slots(self):
-        old = AM - 2 * lb.KEEP_DAYS - 10
+        old = AM - 2 * storage.HISTORY_DAYS - 10
         self.fill(old, {("ann", "a100"): 1})
         self.fill(AM, {("ann", "a100"): 1})
-        lb.prune(self.conn, NOW)
+        storage.expire(self.conn, NOW)
         self.assertEqual(self.conn.execute("SELECT slot FROM usage").fetchall(), [(AM,)])
 
     def test_ranks_and_previous_ranks(self):

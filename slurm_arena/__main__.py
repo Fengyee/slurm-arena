@@ -18,7 +18,7 @@ import time
 import urllib.error
 from pathlib import Path
 
-from . import __version__, board, check, cloud, config, demo, deploy, server, slurm, status
+from . import __version__, board, check, cloud, config, demo, deploy, forecast, server, slurm, status, storage
 
 REPO = Path(__file__).resolve().parent.parent
 RETRY_S = 1800
@@ -138,6 +138,8 @@ def collect(cfg: config.Config, args=None) -> int:
         try:
             withdraw_board(cfg)
             save(cfg, status.document(cfg, conn))
+            if storage.has(conn, "marks"):
+                storage.tidy(cfg, conn, time.time())
         finally:
             # Also when Slurm does not answer: a withdrawn leaderboard must go.
             conn.close()
@@ -202,6 +204,18 @@ def show(cfg: config.Config, args) -> int:
     finally:
         conn.close()
     print(json.dumps(document, indent=2, ensure_ascii=False))
+    return 0
+
+
+def show_storage(cfg: config.Config, args) -> int:
+    conn = database(cfg)
+    try:
+        if args.tidy:
+            conn.executescript(forecast.SCHEMA)
+            storage.tidy(cfg, conn, time.time(), force=True)
+        print("\n".join(storage.report(cfg, conn)))
+    finally:
+        conn.close()
     return 0
 
 
@@ -308,6 +322,8 @@ def main() -> int:
     p.add_argument("--no-collect", action="store_true", help="only serve what cron collects")
     p = command("show", show, "Print exactly what the page would receive")
     p.add_argument("what", choices=("status", "leaderboard"))
+    p = command("storage", show_storage, "What is kept on disk, for how long, and how much")
+    p.add_argument("--tidy", action="store_true", help="enforce the limits and compact the database now")
     command("collect", collect, "Collect once; what cron runs")
     command("leaderboard", leaderboard, "Refresh the leaderboard now")
     command("install-cron", cron, "Collect every 2 minutes from this host's crontab")

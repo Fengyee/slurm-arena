@@ -20,13 +20,13 @@ from collections import defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 from typing import Callable, Iterable
 
-from . import gpus, slurm
+from . import forecast, gpus, slurm, storage
 from .config import Config
 
 WINDOWS = (3, 7, 30, 180, 365)  # days
-KEEP_DAYS = 370
 HEAT_DAYS = 182
 CHUNK_SLOTS = 14          # one sacct call covers at most a week
 MIN_TITLE_HOURS = 24
@@ -137,7 +137,8 @@ def fetch(slots: list[int], timeout: float, preemptible: Callable[[str], bool]):
     now = time.time()
     end = min(now, slot_bounds(slots[-1])[1] + SETTLE_S)
     lines = slurm.accounting(slot_start(slots[0]), datetime.fromtimestamp(end).replace(microsecond=0), timeout)
-    return aggregate(lines, slots, now, preemptible, slurm.node_models)
+    models = lru_cache(maxsize=None)(slurm.node_models)
+    return (*aggregate(lines, slots, now, preemptible, models), forecast.waits(lines, slots, slot_of, models))
 
 
 # --- storage ----------------------------------------------------------------
@@ -178,7 +179,7 @@ def due_slots(conn: sqlite3.Connection, now: float, days: int) -> list[int]:
     """Finished slots never computed, or computed before their jobs settled."""
     computed = dict(conn.execute("SELECT slot, computed_at FROM slots"))
     end = slot_of(now)
-    return [s for s in range(end - 2 * days, end)
+    return [s for s in range(max(end - 2 * days, storage.oldest_slot(conn)), end)
             if s not in computed or computed[s] < slot_bounds(s)[1] + SETTLE_S]
 
 
@@ -190,13 +191,6 @@ def chunks(slots: list[int], size: int = CHUNK_SLOTS) -> list[list[int]]:
         else:
             out.append([s])
     return out
-
-
-def prune(conn: sqlite3.Connection, now: float) -> None:
-    floor = slot_of(now) - 2 * KEEP_DAYS
-    with conn:
-        for table in ("usage", "activity", "slots"):
-            conn.execute(f"DELETE FROM {table} WHERE slot < ?", (floor,))
 
 
 # --- aliases ----------------------------------------------------------------
@@ -380,25 +374,32 @@ def document(conn: sqlite3.Connection, now: float, cfg: Config) -> dict:
 
 def refresh(conn: sqlite3.Connection, cfg: Config, timeout: float = 600) -> int:
     """Fill in what is missing, newest first; returns how many chunks failed."""
-    conn.executescript(SCHEMA)
-    todo = chunks(due_slots(conn, time.time(), cfg.history_days))
+    conn.executescript(SCHEMA + forecast.SCHEMA)
+    due, recent = due_slots(conn, time.time(), cfg.history_days), forecast.unread(conn, slot_of(time.time()), cfg.history_days)
+    todo = chunks(sorted({*due, *recent}))
     with ThreadPoolExecutor(cfg.workers) as pool:
         # Each chunk commits, so an interrupted first run picks up where it stopped.
         jobs = {pool.submit(fetch, c, timeout, cfg.is_preemptible): c for c in reversed(todo)}
         try:
             finished = enumerate(as_completed(jobs), 1)
-            failed = sum(not _save(conn, jobs[job], job, i, len(jobs)) for i, job in finished)
+            missing = [jobs[job] for i, job in finished if not _save(conn, jobs[job], job, i, len(jobs))]
         except BaseException:  # Ctrl-C: do not send the queued calls any more
             pool.shutdown(wait=False, cancel_futures=True)
             raise
-    prune(conn, time.time())
-    return failed
+    storage.expire(conn, time.time())
+    if recent and not any(chunk[-1] >= recent[0] for chunk in missing):
+        forecast.mark_read(conn)
+    return len(missing)
 
 
 def _save(conn: sqlite3.Connection, chunk: list[int], job: Future, number: int, total: int) -> bool:
     span = f"{slot_start(chunk[0]):%Y-%m-%d} to {slot_start(chunk[-1]):%Y-%m-%d}"
     try:
-        store(conn, chunk, *job.result(), time.time())
+        usage, activity, waits = job.result()
+        # Before the slots are marked as done, and only what is recent enough to use.
+        if chunk[-1] >= slot_of(time.time()) - 2 * forecast.KEEP_DAYS:
+            forecast.store_waits(conn, chunk, waits, True)
+        store(conn, chunk, usage, activity, time.time())
     except (subprocess.SubprocessError, OSError) as err:
         print(f"leaderboard: {span} failed: {err}", file=sys.stderr)
         return False
