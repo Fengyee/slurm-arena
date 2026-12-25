@@ -10,7 +10,7 @@ import time
 from functools import lru_cache
 from typing import Callable
 
-from . import board, forecast, gpus, slurm, storage
+from . import accuracy, board, forecast, gpus, slurm, storage
 from .config import Config
 
 TREND_EVERY = 280        # seconds between trend points
@@ -46,13 +46,14 @@ def _thin(trend: dict) -> dict:
 def build(cfg: Config, conn: sqlite3.Connection, now: float, active: list[dict], done: list[dict] | None,
           line: list[dict] | None, models_in: Callable[[str | None], dict[str, dict]]) -> dict:
     """The document, from what Slurm said. The demo builds its own through here."""
-    conn.executescript(forecast.SCHEMA)
+    conn.executescript(forecast.SCHEMA + accuracy.SCHEMA)
     past = forecast.Past(conn, board.slot_of(now) - 2 * forecast.KEEP_DAYS, cfg.board)
 
     if line is not None and len(line) <= len(active):
         line = None  # nobody else's jobs: the site hides them, so there is no telling
     forecast.predict(cfg, conn, now, active, line, models_in, past, TREND_EVERY)
-    failed = [j for j in done or [] if j["state"] in slurm.FAILED]
+    record = accuracy.check(conn, now, active, done)
+    failed = [{k: j[k] for k in ("id", "state", "ended", "exit", "name")} for j in done or [] if j["state"] in slurm.FAILED]
     counts = {
         "running": sum(j["state"] == "RUNNING" for j in active),
         "pending": sum(j["tasks"] for j in active if j["state"] == "PENDING"),
@@ -100,7 +101,7 @@ def build(cfg: Config, conn: sqlite3.Connection, now: float, active: list[dict],
     trend["free"] = {k: trend["free"][k] for k in seen if k in trend["free"]}
     return {
         "kind": "status", "title": cfg.title, "language": cfg.language, "observed": int(now * 1000),
-        "board": cfg.board, "counts": counts, "active": jobs, "failed": failed[:MAX_RECENT],
+        "board": cfg.board, "counts": counts, "active": jobs, "record": record, "failed": failed[:MAX_RECENT],
         "pools": pools, "trend": _thin(trend),
         "storage": {"used": storage.used(conn), "limit": cfg.max_mb * 1_000_000},
     }

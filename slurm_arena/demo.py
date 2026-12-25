@@ -12,7 +12,7 @@ from bisect import bisect_left
 from dataclasses import replace
 from pathlib import Path
 
-from . import board, forecast, gpus, server
+from . import accuracy, board, forecast, gpus, server
 from . import status as real
 from .config import Config
 
@@ -35,7 +35,7 @@ def status(cfg: Config, now: float) -> dict:
     """Invent what Slurm would say, and run it through the real code."""
     rng = random.Random(7)
     conn = sqlite3.connect(":memory:")
-    conn.executescript(forecast.SCHEMA + real.SCHEMA)
+    conn.executescript(forecast.SCHEMA + accuracy.SCHEMA + real.SCHEMA)
     stamps = [int(now) - 300 * i for i in range(287, 0, -1)]
     trend: list[dict] = [{} for _ in stamps]
     pools: dict[str, dict] = {}
@@ -84,6 +84,11 @@ def status(cfg: Config, now: float) -> dict:
             if job["reason"] == "Priority":
                 ahead = forecast.in_line(job, line, pools["preempt"], now)["ahead"]
                 conn.execute("INSERT INTO place VALUES (?, ?, ?)", (job["id"], int(now - minutes * 60), ahead + places))
+    for i in range(26):  # how earlier estimates turned out: a little late, more often than early
+        made, lead = int(now - (27 - i) * 9 * H), rng.uniform(0.4, 7) * H
+        at, by = made + int(lead), ("slurm", "similar", "similar")[i % 3]
+        conn.execute("INSERT INTO guesses VALUES (?, ?, ?, ?, ?, ?, NULL)",
+                     (str(700 + i), by, made, at, made + int(lead * 1.7), at + int(lead * rng.gauss(0.12, 0.45))))
     done = [{"id": str(980 + i), "state": s, "ended": now - 3_000 * (i + 1), "exit": code, "name": n}
             for i, (s, code, n) in enumerate([("OUT_OF_MEMORY", "0:125", "batch-size-too-brave"),
                                               ("FAILED", "1:0", "sweep-lr-3e-1"), ("FAILED", "1:0", "sweep-lr-3e-1"),

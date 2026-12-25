@@ -190,21 +190,21 @@ def line() -> list[dict]:
 def parse_finished(lines: Iterable[str], since: float) -> list[dict]:
     jobs = []
     for line in lines:
-        fields = line.split("|", 4)
-        if len(fields) != 5:
+        fields = line.split("|", 6)
+        if len(fields) != 7:
             continue
-        job_id, state, end, exit_code, name = fields
+        job_id, job, state, start, end, exit_code, name = fields
         ended = parse_time(end)
         if ended is not None and ended >= since:
             jobs.append({"id": job_id, "state": state.split(" ")[0], "ended": ended,
-                         "exit": exit_code, "name": name})
+                         "exit": exit_code, "name": name, "job": job, "start": parse_time(start)})
     return sorted(jobs, key=lambda j: -j["ended"])
 
 
 def finished(user: str, since: float) -> list[dict]:
     start = datetime.fromtimestamp(since).strftime("%Y-%m-%dT%H:%M:%S")
     return parse_finished(run("sacct", "-X", "-n", "-P", "-u", user, "-S", start,
-                              "-o", "JobIDRaw,State,End,ExitCode,JobName"), since)
+                              "-o", "JobIDRaw,JobID,State,Start,End,ExitCode,JobName"), since)
 
 
 def parse_nodes(lines: Iterable[str]) -> dict[str, dict]:

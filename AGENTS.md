@@ -29,6 +29,7 @@ GPU leaderboard. `README.md` explains how it collects and updates data; read its
 | `slurm_arena/slurm.py` | every Slurm command and its parser |
 | `slurm_arena/status.py` | the Jobs page's document |
 | `slurm_arena/forecast.py` | when a waiting job starts: reasons, place in line, past waits |
+| `slurm_arena/accuracy.py` | were those starts right: first estimates against real starts |
 | `slurm_arena/storage.py` | what is kept on disk, for how long, and the size limit |
 | `slurm_arena/board.py` | half-day totals, aliases, ranks, titles, the leaderboard's document |
 | `slurm_arena/gpus.py` | GPU name patterns, speeds and rarity tiers |

@@ -17,12 +17,14 @@ from .config import Config
 DAY = 86_400
 TIDY_EVERY = DAY
 WAITS_DAYS = 14
+GUESSES_DAYS = 90
 HISTORY_DAYS = 370
 STEP_SLOTS = 60          # over the limit: drop the oldest month at a time
 KEEP = {
     "usage": "GPU time per person, model and half-day: 370 days",
     "activity": "submissions and preemptions per half-day: 370 days",
     "waits": "how long jobs waited, as counts without names: 14 days",
+    "guesses": "when your jobs were expected to start, and did: 90 days",
     "trend": "free GPUs every 5 minutes: 24 hours",
     "place": "your jobs' places in line: 1 hour",
 }
@@ -69,6 +71,8 @@ def expire(conn: sqlite3.Connection, now: float) -> None:
         for table, days in (("usage", HISTORY_DAYS), ("activity", HISTORY_DAYS), ("slots", HISTORY_DAYS), ("waits", WAITS_DAYS + 1)):
             if has(conn, table):
                 conn.execute(f"DELETE FROM {table} WHERE slot < ?", (today - 2 * days,))
+        if has(conn, "guesses"):
+            conn.execute("DELETE FROM guesses WHERE made < ?", (now - GUESSES_DAYS * DAY,))
         if has(conn, "names"):  # people and models that no total mentions any more
             conn.execute("""DELETE FROM names WHERE id NOT IN
                             (SELECT user FROM usage UNION SELECT gpu FROM usage UNION SELECT user FROM activity)""")

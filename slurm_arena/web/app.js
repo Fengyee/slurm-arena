@@ -144,6 +144,8 @@ function evidence(j) {
     const text = p.p50 != null ? t('ev_similar_text', dur(p.p50), dur(p.p90)) : t('ev_beyond', Math.floor(p.shorter * 100))
     add('ev_similar', `${text} <span class="dim">${t('ev_sample', p.n, t('ev_like_' + p.like))}</span>`)
   }
+  const past = j.eta && data.doc.record?.by?.[j.eta.by]
+  if (past) add('ev_record', howGood(past))
   if (l) {
     const model = l.same != null && need ? esc(need[0]) : ''
     const [n, over] = l.moved || []
@@ -239,6 +241,23 @@ function renderJobs(jobs) {
     .map(s => `<span style="left:${axis.x(s).toFixed(2)}%">${tick(s)}</span>`).join('')}<span class="is-now" style="left:${axis.x(0).toFixed(2)}%">${t('now')}</span></div>
     ${part('pending', rows.filter(g => !running(g[0])))}${part('running', rows.filter(g => running(g[0])))}`
   if (focused) $('jobs').querySelector(`[data-key="${CSS.escape(focused)}"] summary`)?.focus({ preventScroll: true })
+}
+
+// --- were the estimates right? ----------------------------------------------
+
+const offBy = s => s.within == null ? t('rec_late', s.n) : t('rec_within', s.n, dur(Math.max(1, Math.ceil(s.within / 300)) * 300))
+const howGood = s => offBy(s) + t('rec_lean', s.later, s.sooner)
+const SOURCE = { slurm: 'ev_plan', quota: 'rec_quota', similar: 'ev_similar', room: 'ev_room' }
+
+function renderRecord(doc) {
+  const r = doc.record, open = $('record').querySelector('details')?.open
+  if (!r || !(r.n || doc.active.some(j => j.eta))) { $('record').innerHTML = ''; return }
+  if (!r.by) { $('record').innerHTML = `<p class="record">${t('rec_few', r.n)}</p>`; return }
+  const row = (key, text) => `<dt>${t(key)}</dt><dd>${text}</dd>`
+  $('record').innerHTML = `<details class="record"${open ? ' open' : ''}><summary>${offBy(r)}</summary><dl>
+    ${Object.entries(r.by).map(([by, s]) => row(SOURCE[by], howGood(s))).join('')}
+    ${r.band ? row('rec_band', t('rec_band_text', ...r.band)) : ''}
+    ${row('rec_lead', dur(rough(r.lead)))}${row('rec_how', t('rec_how_text'))}</dl></details>`
 }
 
 // --- failures --------------------------------------------------------------
@@ -340,6 +359,7 @@ function render() {
   if (doc.demo) $('banner').innerHTML = `<div class="banner demo">${t('demo')}</div>`
   renderNow(doc)
   renderJobs(doc.active)
+  renderRecord(doc)
   renderFails(doc.failed, doc.counts.failed)
   renderPools(doc)
   $('observed').textContent = t('observed', new Date(doc.observed + shift()).toLocaleString(document.documentElement.lang))

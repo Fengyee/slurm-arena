@@ -116,6 +116,11 @@ The band on the time axis reaches to where 9 in 10 similar jobs had started. The
 estimates, not promises: someone with a higher priority can always submit. A job that cannot start as submitted, or that is on
 hold, says so instead of showing a time.
 
+**Were they right?** The first estimate for each job is compared with when it really
+started. After five results, the line under your jobs says how far off they were; tap
+it for each source. A job still waiting past its estimate counts as late, and a sweep
+counts once, so the score does not flatter itself.
+
 ### Fewer cards on the list
 
 On preemptible partitions, cards slower than a Titan XP or faster than an A100 are
@@ -176,6 +181,7 @@ database for 7 days (30 on a paid plan), which only your account can use.
 | Your job names | shown unless `job_names = no` | uploaded unless `job_names = no` |
 | Node names | hidden unless `node_names = yes` | not uploaded unless `node_names = yes` |
 | Your place in line: how many jobs and GPUs are ahead | shown unless `queue_position = no` | uploaded unless `queue_position = no` |
+| How good the estimates for your jobs were | shown, as totals | uploaded, as totals |
 | Other people's usernames | **replaced by random aliases** | **replaced on the cluster, before upload** |
 | Other people's nodes, priorities and time limits | read, never stored | never uploaded |
 | Other people's job names, real names, accounts | never read | never read |
@@ -247,6 +253,7 @@ otherwise happens daily. The cloud keeps only the latest two documents.
 |---|---|
 | leaderboard totals | 370 days |
 | waits, as counts per half-day, partition, model and size | 14 days |
+| your jobs' ids, expected and real starts | 90 days |
 | free GPUs, every 5 minutes | 24 hours |
 | your jobs' places in line | 1 hour |
 

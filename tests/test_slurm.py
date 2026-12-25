@@ -55,10 +55,13 @@ class ParserTest(unittest.TestCase):
                 slurm.accounting(datetime(2026, 12, 1), datetime(2026, 12, 2), 1)
 
     def test_finished_keeps_recent_jobs_newest_first(self):
-        lines = ["1|FAILED|2026-12-01T10:00:00|1:0|a|b", "2|CANCELLED by 7|2026-12-01T11:00:00|0:0|c",
-                 "3|FAILED|2026-11-01T10:00:00|1:0|old", "4|RUNNING|Unknown|0:0|d"]
+        lines = ["1|1|FAILED|2026-12-01T09:00:00|2026-12-01T10:00:00|1:0|a|b", "2|9_1|CANCELLED by 7|None|2026-12-01T11:00:00|0:0|c",
+                 "3|3|FAILED|2026-11-01T09:00:00|2026-11-01T10:00:00|1:0|old",
+                 "4|4|RUNNING|2026-12-01T09:00:00|Unknown|0:0|d"]
         jobs = slurm.parse_finished(lines, slurm.parse_time("2026-12-01T00:00:00"))
         self.assertEqual([(j["id"], j["state"], j["name"]) for j in jobs], [("2", "CANCELLED", "c"), ("1", "FAILED", "a|b")])
+        self.assertEqual([(j["job"], j["start"]) for j in jobs],
+                         [("9_1", None), ("1", slurm.parse_time("2026-12-01T09:00:00"))])
 
     def test_gpu_spellings(self):
         for text, counts in (("gres:gpu:h100:8", {"h100": 8}), ("gres/gpu:a100=2", {"a100": 2}), ("gres/gpu:2", {"gpu": 2}),
